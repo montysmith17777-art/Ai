@@ -40,11 +40,12 @@ def _save_settings(settings):
 
 def _get_carddav_config():
     import os
+    from src.secret_storage import decrypt
     settings = _load_settings()
     return {
         "url": settings.get("carddav_url", os.environ.get("CARDDAV_URL", "")),
         "username": settings.get("carddav_username", os.environ.get("CARDDAV_USERNAME", "")),
-        "password": settings.get("carddav_password", os.environ.get("CARDDAV_PASSWORD", "")),
+        "password": decrypt(settings.get("carddav_password", "")) or os.environ.get("CARDDAV_PASSWORD", ""),
     }
 
 
@@ -744,10 +745,14 @@ def setup_contacts_routes():
 
     @router.put("/config")
     async def update_config(data: dict, _admin: str = Depends(require_admin)):
+        from src.secret_storage import encrypt
         settings = _load_settings()
         for key in ("carddav_url", "carddav_username", "carddav_password"):
             if key in data:
-                settings[key] = data[key]
+                val = data[key]
+                if key == "carddav_password" and val:
+                    val = encrypt(val)
+                settings[key] = val
         _save_settings(settings)
         # Force re-fetch
         _contact_cache["fetched_at"] = None
